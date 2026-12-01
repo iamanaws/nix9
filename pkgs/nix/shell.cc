@@ -53,6 +53,7 @@ namespace nix {
     auto options = derivationOptionsFromStructuredAttrs(store, drv.env, get(drv.structuredAttrs));
     auto env = drv.env;
     env.erase("__nix9ShellSetup");
+    StringMap sessionPaths;
     unsigned fileNr = 0;
     for (const auto &name : options.passAsFile) {
         auto value = env.find(name);
@@ -60,28 +61,42 @@ namespace nix {
         auto path = directory / (".attr-" + std::to_string(fileNr++));
         writeFile(path, value->second);
         env[name + "Path"] = path.string();
+        sessionPaths[name + "Path"] = "/" + path.filename().string();
         env.erase(value);
     }
-    for (auto name : {"NIX_BUILD_TOP", "TMPDIR", "TEMPDIR", "TMP", "TEMP"})
+    for (auto name : {"NIX_BUILD_TOP", "TMPDIR", "TEMPDIR", "TMP", "TEMP"}) {
         env[name] = directory.string();
+        sessionPaths[name] = "";
+    }
     env["NIX_STORE"] = store.storeDir;
     env["NIX_BUILD_CORES"] = std::to_string(
         settings.getLocalSettings().buildCores ? settings.getLocalSettings().buildCores : settings.getDefaultCores());
     env["IN_NIX_SHELL"] = pure ? "pure" : "impure";
-    std::string script = "rfork ne\nflag e +\nfn sigexit {\n"
+    // Each invocation owns its directory and cleanup. The rooted script can
+    // be reused across invocations with the same environment and inputs.
+    std::string enter = "rfork ne\nflag e +\nfn sigexit {\n"
         "  nix9ShellStatus=$status\n  " + quote(tools + "/bin/rm") + " -rf " + quote(directory.string()) +
-        "\n  exit $nix9ShellStatus\n}\n";
-    for (const auto &[name, value] : env)
-        script += quote(name) + "=" + quote(value) + "\n";
+        "\n  exit $nix9ShellStatus\n}\nNIX_BUILD_TOP=" + quote(directory.string()) + "\ncflag=()\n. $*\n";
+    std::string script;
+    for (const auto &[name, value] : env) {
+        auto path = sessionPaths.find(name);
+        auto rhs = path == sessionPaths.end() ? quote(value) : "$NIX_BUILD_TOP^" + quote(path->second);
+        script += quote(name) + "=" + rhs + "\n";
+    }
     if (pure) script += "path=()\nPATH=''\n";
     script += setup->second + "\n";
     if (auto hook = env.find("shellHook"); hook != env.end()) script += hook->second + "\n";
     auto shell = quote(drv.builder) + " -m " + quote(tools + "/rcmain");
     script += "flag e -\nfn sigint {}\nif(~ $#* 0) " + shell + " -i\nif not " + shell + " $*\nexit $status\n";
-    StringSource source(script);
-    auto launcher = store.addToStoreFromDump(source, "nix-shell", FileSerialisationMethod::Flat,
-        ContentAddressMethod::Raw::Text, HashAlgorithm::SHA256, inputs, NoRepair);
-    Strings args{"-m", tools + "/rcmain", "-e", store.printStorePath(launcher)};
+    auto launcher = store.makeFixedOutputPathFromCA("nix-shell", TextInfo{
+        .hash = hashString(HashAlgorithm::SHA256, script), .references = inputs});
+    store.addTempRoot(launcher);
+    if (!store.isValidPath(launcher)) {
+        StringSource source(script);
+        launcher = store.addToStoreFromDump(source, "nix-shell", FileSerialisationMethod::Flat,
+            ContentAddressMethod::Raw::Text, HashAlgorithm::SHA256, inputs, NoRepair);
+    }
+    Strings args{"-m", tools + "/rcmain", "-e", "-c", std::move(enter), store.printStorePath(launcher)};
     if (command) args.insert(args.end(), {"-c", *command});
     if (pure) {
         if (n9_rfork(1 << 1 /* RFENVG */) == -1)

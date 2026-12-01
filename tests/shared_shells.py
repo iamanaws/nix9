@@ -91,6 +91,8 @@ def check_shells(guest, user_command, rejected, until, clean_builds):
     # Both users hold roots, but neither holds a store connection or database lock.
     active = {user: start(user, user) for user in ("alice", "bob")}
     roots = {user: live_root(user) for user in active}
+    if roots["alice"][1] != roots["bob"][1]:
+        raise RuntimeError("identical development shells did not reuse their launcher")
     idle_store()
     guest.command("nix-store --gc")
     for user, (root, target) in roots.items():
@@ -100,6 +102,8 @@ def check_shells(guest, user_command, rejected, until, clean_builds):
         user_command(user, "echo stop > " + directory + "/stop")
         ended(user)
         no_roots(user)
+        if user == "alice":
+            guest.command("nix-store --gc && nix-store --verify-path " + roots["bob"][1])
     clean_builds()
     guest.command("nix-store --gc")
     for _, target in roots.values():
