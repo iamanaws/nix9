@@ -1,10 +1,10 @@
 { pkgs }:
 let
-  source = pkgs.fetchFromGitHub {
-    owner = "9front";
-    repo = "9front";
-    # Release 11952, matching the test image.
-    rev = "602faae9a52f342a40b086d10b23c71c82dd52d7";
+  # Release 11952, matching the test image.
+  revision = "602faae9a52f342a40b086d10b23c71c82dd52d7";
+  source = pkgs.fetchzip {
+    name = "source";
+    url = "https://git.9front.org/plan9front/9front/${revision}/snap.tar.gz";
     hash = "sha256-F1+LfWTR/vhYmvklSqfzgiORRpsw95aHKVlOD8xRI2A=";
   };
   unicodeTables = pkgs.callPackage ./libc/tables.nix { inherit source; };
@@ -24,7 +24,7 @@ let
     );
 in
 {
-  sha1sumSource = (pkgs.callPackage ./sha1sum/source.nix { }).source;
+  sha1sumSource = pkgs.callPackage ./sha1sum/source.nix { inherit source revision; };
   sysroot = selectSource "9front-11952-amd64-sysroot" {
     paths = ''
       sys/include amd64/include amd64/mkfile \

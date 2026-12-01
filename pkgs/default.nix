@@ -24,7 +24,6 @@ pkgs.lib.makeScope pkgs.newScope (
     };
     luaSource = import ./lua/source.nix;
     luaPrefix = "/usr/local/pkg/lua-${luaSource.version}";
-    checksumSource = callPackage ./sha1sum/source.nix { };
     packageDefinitions = import ./packages.nix { inherit sources; };
     packages = builtins.mapAttrs (
       _: definition: callPackage definition.path definition.args
@@ -33,8 +32,10 @@ pkgs.lib.makeScope pkgs.newScope (
       build-tools = packages.buildTools;
       libc = packages.libc.override { stdenv = callPackage ./stdenv { libc = null; }; };
       liblua = packages.liblua.override { runtimePrefix = luaPrefix; };
-      sha1sum = packages.sha1sum.overrideAttrs (_: {
-        passthru = checksumSource;
+      sha1sum = packages.sha1sum.overrideAttrs (old: {
+        passthru = old.passthru // {
+          inherit (sources.sha1sumSource) revision;
+        };
       });
       lua = packages.lua.overrideAttrs (_: {
         passthru = {
