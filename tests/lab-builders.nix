@@ -20,6 +20,13 @@ let
 in
 {
   inherit package;
+  failure = pkgs.mkDerivation {
+    name = "lab-failure-${label}";
+    buildCommand = ''
+      echo 'intentional lab build failure' >[1=2]
+      exit 1
+    '';
+  };
   environment = pkgs.buildEnv {
     name = "lab-remote-environment-${label}";
     paths = [ package ];

@@ -97,9 +97,9 @@ struct CpuStore : Store
         Pid pid;
         Pipe input, output;
         ~Connection() {
-            // Closing the exported descriptors lets rcpu finish its session.
-            input.writeSide.close();
-            output.readSide.close();
+            // Requests flush before their replies. Drop any unfinished request
+            // before the pipes close and the base FdSink is destroyed.
+            to.bufPos = 0;
         }
     };
     std::unique_ptr<Connection> connection;

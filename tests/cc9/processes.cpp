@@ -1,4 +1,5 @@
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -41,6 +42,19 @@ static std::atomic<pid_t> notifier;
 static void childExited(int) { notifier.store(getpid()); }
 
 void checkProcessCleanup() {
+    struct sigaction onAlarm{}, oldAlarm{};
+    onAlarm.sa_handler = [](int) {};
+    sigemptyset(&onAlarm.sa_mask);
+    require(sigaction(SIGALRM, &onAlarm, &oldAlarm) == 0, "install wait alarm");
+    pid_t sleeper = fork();
+    if (sleeper == 0) { sleep(3); _exit(23); }
+    require(sleeper > 0, "fork child for interrupted wait");
+    alarm(1);
+    int waitStatus;
+    require(waitpid(sleeper, &waitStatus, 0) == -1 && errno == EINTR, "wait interrupted by alarm");
+    collected(sleeper, 23);
+    require(sigaction(SIGALRM, &oldAlarm, nullptr) == 0, "restore alarm handler");
+
     // Keep the notifier's kernel PID so a killed owner cannot hide its orphan.
     for (bool reap : {false, true}) {
         int ready[2];

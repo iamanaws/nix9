@@ -2,13 +2,12 @@
 
 from pathlib import Path
 import json
-import os
 import re
 import secrets
-import signal
 import time
 
-from lab_support import machine_pid
+import pexpect
+
 from lab_updates import detach, quote
 
 
@@ -20,7 +19,10 @@ def output_path(output):
 
 
 def remote(auth, user, command, expected=None):
-    return auth.command("rcpu -u " + user + " -h build -c " + quote(command), expected)
+    output = auth.command("rcpu -u " + user + " -h build -c " + quote(command), expected)
+    if "error (ignored):" in output or "cc9 fault:" in output:
+        raise RuntimeError("native store failed during remote operation: " + output)
+    return output
 
 
 def build(auth, user, label, attribute="package"):
@@ -28,7 +30,7 @@ def build(auth, user, label, attribute="package"):
                   + " --argstr label " + label)
 
 
-def check_builders(auth):
+def check_builders(auth, attach):
     fixture = Path(__file__).with_name("lab-builders.nix").read_bytes()
     # Transfer literal bytes across both rc parsers, including Nix interpolation.
     for offset in range(0, len(fixture), 64):
@@ -39,6 +41,12 @@ def check_builders(auth):
     remote(auth, "alice", "chmod 660 /n/projects/builders.nix")
     records = {}
     run = secrets.token_hex(4)
+    command = "nix-build /n/projects/builders.nix -A failure --no-out-link --argstr label " + run
+    failed = remote(auth, "alice", "rc -c " + quote(command) + "; echo BUILD-STATUS:$status")
+    if (" on 'cpu://" not in failed or "intentional lab build failure" not in failed
+            or not re.search(r"(?m)^BUILD-STATUS:.+", failed)):
+        raise RuntimeError("expected the remote derivation's failure: " + failed)
+
     for user in ("alice", "bob"):
         label = user + "-" + run
         print("Building through the shared daemon as " + user + "...", flush=True)
@@ -46,6 +54,8 @@ def check_builders(auth):
         package = output_path(log)
         if " on 'cpu://" not in log:
             raise RuntimeError("build was not dispatched to the CPU builder: " + log)
+        # Debug logging remains active while nix-store reaps its daemon helper.
+        remote(auth, user, "nix-store --debug --check-validity " + package)
         remote(auth, user, "cat " + package + "/builder; echo", "batch")
         remote(auth, user, "cat " + package + "/identity; echo", "none")
         remote(auth, user, package + "/bin/hello", "hello from the shared workspace")
@@ -53,6 +63,21 @@ def check_builders(auth):
         remote(auth, user, "roots=`{nix-store --roots-dir}; nix-profile $roots/distributed set "
                + environment + "; . " + environment + "/activate && hello", "hello from the shared workspace")
         records[user] = {"label": label, "package": package, "environment": environment}
+    batch = attach("batch")
+    try:
+        # rcpu runs nix-store --serve as builder. Its local daemon helpers also
+        # belong to builder. Both should exit once the last result is returned.
+        deadline = time.monotonic() + 15
+        while True:
+            output = batch.command("ps | awk '$1==\"builder\" && ($NF==\"nix-store\" || "
+                                   "$NF==\"nix-store-service\") {print \"PENDING\", $2, $NF}'")
+            if not re.search(r"(?m)^PENDING ", output):
+                break
+            if time.monotonic() >= deadline:
+                raise RuntimeError("remote store helpers remained after the builds: " + output)
+            time.sleep(.2)
+    finally:
+        detach(batch)
     reused = build(auth, "bob", records["alice"]["label"])
     if output_path(reused) != records["alice"]["package"] or "building '" in reused or "copying path" in reused:
         raise RuntimeError("Bob did not reuse Alice's remote result: " + reused)
@@ -75,31 +100,27 @@ def check_builder_restart(auth, records):
 
 
 def check_builder_unavailable(work, auth, attach, records):
-    batch_pid = machine_pid(work, "batch")
     batch = attach("batch")
     try:
+        # fshalt powers off QEMU and can close the console before its last line.
         batch.child.sendline("fshalt")
-        batch.child.expect("done halting", timeout=120)
-        detach(batch)
-        batch = None
-        os.kill(batch_pid, signal.SIGTERM)
-        deadline = time.monotonic() + 30
-        while json.loads((work / "run.json").read_text())["machines"]["batch"]["state"] != "stopped":
-            if time.monotonic() > deadline:
-                raise RuntimeError("the lab did not report the stopped CPU")
-            time.sleep(.2)
-        for user, record in records.items():
-            reused = build(auth, user, record["label"])
-            if output_path(reused) != record["package"] or "building '" in reused or "copying path" in reused:
-                raise RuntimeError("cached result required the unavailable builder: " + reused)
-        command = "nix-build /n/projects/builders.nix -A package --argstr label " + records["alice"]["label"] + "-unavailable"
-        started = time.monotonic()
-        output = remote(auth, "alice", "rc -c " + quote(command) + "; echo BUILDER-ERROR:$status")
-        if (not re.search(r"(?m)^BUILDER-ERROR:.+", output)
-                or "connection setup timed out after 30 seconds" not in output
-                or time.monotonic() - started > 45):
-            raise RuntimeError("unavailable builder did not fail clearly: " + output)
-        print("PASS: cached results work without the builder and new remote-only builds fail clearly", flush=True)
+        batch.child.expect(pexpect.EOF, timeout=120)
     finally:
-        if batch is not None:
-            detach(batch)
+        batch.child.close()
+    deadline = time.monotonic() + 30
+    while json.loads((work / "run.json").read_text())["machines"]["batch"]["state"] != "stopped":
+        if time.monotonic() > deadline:
+            raise RuntimeError("the lab did not report the stopped CPU")
+        time.sleep(.2)
+    for user, record in records.items():
+        reused = build(auth, user, record["label"])
+        if output_path(reused) != record["package"] or "building '" in reused or "copying path" in reused:
+            raise RuntimeError("cached result required the unavailable builder: " + reused)
+    command = "nix-build /n/projects/builders.nix -A package --argstr label " + records["alice"]["label"] + "-unavailable"
+    started = time.monotonic()
+    output = remote(auth, "alice", "rc -c " + quote(command) + "; echo BUILDER-ERROR:$status")
+    if (not re.search(r"(?m)^BUILDER-ERROR:.+", output)
+            or "connection setup timed out after 30 seconds" not in output
+            or time.monotonic() - started > 45):
+        raise RuntimeError("unavailable builder did not fail clearly: " + output)
+    print("PASS: cached results work without the builder and new remote-only builds fail clearly", flush=True)

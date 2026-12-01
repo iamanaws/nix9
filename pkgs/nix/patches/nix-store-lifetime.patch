@@ -1,0 +1,12 @@
+--- a/src/nix/nix-store/nix-store.cc
++++ b/src/nix/nix-store/nix-store.cc
+@@ -1292,6 +1292,9 @@
+         ) /* !!! hack */
+             store = openStore();
+ 
++        // Native store connections own child processes. Reap them while the
++        // command's logger and interrupt handling are still available.
++        Finally closeStore([] { store.reset(); });
+         op(std::move(opFlags), std::move(opArgs));
+ 
+         return 0;

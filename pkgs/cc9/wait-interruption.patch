@@ -1,0 +1,14 @@
+--- a/posix_llvm.c
++++ b/posix_llvm.c
+@@ -1223,6 +1223,11 @@
+ 		int st = 0;
+ 		int got = cc9_await_one(&st);
+ 		if (got < 0) {
++			/* An interrupted await leaves the child's status available for retry. */
++			if (cc9_errno_from_errstr_or(ECHILD) == EINTR) {
++				errno = EINTR;
++				return -1;
++			}
+ 			/* No children as far as await is concerned — this proc did not fork them
+ 			 * (a thread calling waitpid), or they were already collected. */
+ 			n9_semacquire(&zlock, 1);

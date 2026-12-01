@@ -51,6 +51,7 @@ runCommand "nix-${version}"
     chmod -R u+w commands
     cd commands
     patch -p1 < ${./patches/nix-build.patch}
+    patch -p1 < ${./patches/nix-store-lifetime.patch}
     cp ${./meson.build} meson.build
     cp ${./main.cc} main.cc
     cp ${./shell.cc} shell.cc

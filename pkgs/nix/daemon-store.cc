@@ -51,11 +51,17 @@ struct Plan9DaemonStore : LocalFSStore, RemoteStore, Plan9RootStore
     struct Connection : RemoteStore::Connection {
         Pid pid;
         Pipe input, output;
-        ~Connection() {
-            input.writeSide.close();
-            output.readSide.close();
+        ~Connection() override {
+            // Every request flushes before its reply. A remaining prefix belongs
+            // to an abandoned request. The base destructor flushes after the
+            // pipes have closed and their descriptor numbers can be reused.
+            to.bufPos = 0;
         }
-        void closeWrite() override { input.writeSide.close(); }
+        void closeWrite() override {
+            to.bufPos = 0;
+            to.fd = INVALID_DESCRIPTOR;
+            input.writeSide.close();
+        }
     };
     explicit Plan9DaemonStore(ref<const Config> config)
         : Store(*config), LocalFSStore(*config), RemoteStore(*config), config(config) {}

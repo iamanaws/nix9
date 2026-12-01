@@ -69,7 +69,7 @@ with (nullcontext(None) if state else tempfile.TemporaryDirectory()) as temporar
                          "nix-profile $roots/environment set " + environment + "; . " + environment
                          + "/activate && hello'", "hello from the shared workspace")
             auth.command("rcpu -u bob -h " + machine + " -c 'cat /n/projects/retained'", "retained")
-        distributed = check_builders(auth)
+        distributed = check_builders(auth, attach)
         selected = check_updates(work, attach, auth)
         # Leave the public console in a CPU login. Shutdown uses a separate UART.
         auth.child.sendline("rcpu -u alice -h build -c 'echo LAB-LOGIN; exec /bin/rc -i'")
@@ -115,6 +115,7 @@ with (nullcontext(None) if state else tempfile.TemporaryDirectory()) as temporar
                        "selected-and-booted-status", "individual-cpu-reboot", "console-after-reboot",
                        "continuous-batch-session", "single-cpu-rollback", "deployment-status-after-restart",
                        "multiuser-remote-builds", "remote-result-reuse", "remote-user-profiles",
+                       "remote-build-error-recovery", "remote-store-helper-exit",
                        "remote-builds-after-restart", "cached-builds-without-builder", "unavailable-builder-failure",
                        "live-builder-recovery", "existing-client-settings", "development-session-refresh",
                        "live-builder-rollback", "continuous-build-session", "recovery-without-reboot"],
