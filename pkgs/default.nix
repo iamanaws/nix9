@@ -8,7 +8,11 @@ pkgs.lib.makeScope pkgs.newScope (
   let
     inherit (self) callPackage;
     support = import ../tests/support.nix { inherit pkgs; };
-    vmTools = import ../vm { inherit pkgs ninefront; };
+    vmTools = import ../vm {
+      inherit pkgs ninefront;
+      inherit (self) nativeBootstrap;
+      inherit (support) python testSupport;
+    };
     inherit (vmTools) vm setup run;
     sources = import ./sources.nix { inherit pkgs; };
     buildPackages = pkgs // {
@@ -148,6 +152,7 @@ pkgs.lib.makeScope pkgs.newScope (
       native-bootstrap = nativeBootstrap;
       native-go-bootstrap = nativeGoBootstrap;
       goken9cc = cTools;
+      native-vm = vmTools.nativeVM;
       vm-image = vm;
       setup-vm = setup;
       run-vm = run;

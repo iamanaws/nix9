@@ -52,7 +52,7 @@
             program = "${package}/bin/${package.meta.mainProgram}";
           })
           {
-            inherit (project.flakePackages) setup-vm run-vm lab;
+            inherit (project.flakePackages) native-vm setup-vm run-vm lab;
             inherit (tests.packages)
               smoke-test
               smoke-test-c-cross

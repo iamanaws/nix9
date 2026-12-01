@@ -1,9 +1,48 @@
-{ pkgs, ninefront }:
+{
+  pkgs,
+  ninefront,
+  nativeBootstrap,
+  python,
+  testSupport,
+}:
+let
+  qemu = "exec qemu-system-x86_64 -enable-kvm -m 2G -smp 2 -monitor none -serial stdio -nic user";
+in
 rec {
   # Reuse upstream's pinned release and serial-console preparation.
   vm = (pkgs.callPackage (ninefront + "/vm.nix") { }).overrideAttrs (old: {
     requiredSystemFeatures = (old.requiredSystemFeatures or [ ]) ++ [ "kvm" ];
   });
+  nativeImage =
+    pkgs.runCommand "9front-nix.qcow2"
+      {
+        requiredSystemFeatures = [ "kvm" ];
+        nativeBuildInputs = [
+          pkgs.qemu
+          python
+        ];
+      }
+      ''
+        qemu-img create -f qcow2 -F qcow2 -b ${vm}/9front.qcow2 "$out"
+        PYTHONPATH=${testSupport [ ]} python - "$out" <<'PYTHON'
+        import sys
+        from guest import boot
+
+        media = "file=${nativeBootstrap},format=raw,readonly=on,if=virtio"
+        with boot("qemu-system-x86_64", sys.argv[1], snapshot=False, configure_network=False,
+                  qemu_options=["-drive", media]) as guest:
+            guest.child.timeout = 3600
+            guest.command("cd / && tar xf /dev/sdG0/data")
+            guest.command(". /usr/local/pkg/nix9/activate && nix-build --version")
+        PYTHON
+      '';
+  nativeVM = pkgs.writeShellApplication {
+    name = "native-vm";
+    runtimeInputs = [ pkgs.qemu ];
+    text = ''
+      ${qemu} -display none -snapshot -drive file=${nativeImage},format=qcow2,if=virtio
+    '';
+  };
   setup = pkgs.writeShellApplication {
     name = "setup-vm";
     runtimeInputs = [ pkgs.qemu ];
@@ -34,9 +73,7 @@ rec {
         echo "Run nix run .#setup-vm first (missing $disk)" >&2
         exit 1
       fi
-      exec qemu-system-x86_64 -enable-kvm -m 2G -smp 2 \
-        -display "$display" -monitor none -serial stdio \
-        -drive "file=$disk,format=qcow2,if=virtio" -nic user
+      ${qemu} -display "$display" -drive "file=$disk,format=qcow2,if=virtio"
     '';
   };
 }
