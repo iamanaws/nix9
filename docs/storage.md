@@ -9,8 +9,8 @@ manage the provisioned filesystem's public identity table and metadata at boot.
 CWFS provides writable `main` and read-only `dump` trees. The module uses the
 pinned 9front implementation. GEFS was considered for its retention controls,
 but its manual still labels it experimental. See the native
-[CWFS](https://github.com/9front/9front/blob/602faae9a52f342a40b086d10b23c71c82dd52d7/sys/man/4/cwfs)
-and [configuration](https://github.com/9front/9front/blob/602faae9a52f342a40b086d10b23c71c82dd52d7/sys/man/8/fsconfig) manuals.
+[CWFS](https://man.9front.org/4/cwfs)
+and [configuration](https://man.9front.org/8/fsconfig) manuals.
 
 ## Configure the data server
 

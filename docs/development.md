@@ -105,7 +105,7 @@ stay in the build directory; automatic toolchain downloads, module proxies and
 checksum-service lookups are disabled.
 
 To rebuild Go itself, build `nix build .#native-go-bootstrap` on Linux and
-install that archive using the [quick start](../README.md#quick-start).
+install that archive using the [bootstrap installation steps](quickstart.md#install-nix-on-9front).
 It adds hash-checked source and seed archives for upstream `make.rc`.
 For an already selected complete release, follow the
 [release upgrade](native.md#complete-releases) steps too.

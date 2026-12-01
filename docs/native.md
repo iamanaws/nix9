@@ -1,18 +1,16 @@
 # Native Nix
 
-[Install the bootstrap](../README.md#quick-start) first. Guest examples use rc.
-Activate Nix and build a package from the bundled set:
+After the [quick start](../README.md#quick-start), run `nix-build` in a project
+directory to build its default package. The examples below use rc. On each
+login, activate Nix and find the directory for your GC roots:
 
 ```sh
 . /usr/local/pkg/nix9/activate
 roots=`{nix-store --roots-dir}
-nix-build $nix9/packages -A fortune --out-link $roots/package
-result=`{cat $roots/package}
-$result/bin/fortune
 ```
 
-For a local project, run `nix-build` in its directory. See
-[package development](development.md) for recipes and `nix-shell`.
+A root is a file containing a store path. Read it with `cat` to use the output.
+For recipes and development shells, see [package development](development.md).
 
 Bundled package inputs have fixed content hashes, so repeated evaluation can reuse
 their store copies. Regenerate the package set when changing those inputs;
@@ -129,7 +127,7 @@ or `"*"`; `@group` selectors are unsupported.
 Nix remains usable locally when it is disabled.
 
 The CPU boots as the store owner. Provision the users, their factotum credentials
-and native authentication discovery first, as for [CPU access](services.md#cpu-access-and-authentication).
+and native authentication discovery first, as for [CPU access](access.md#cpu-login).
 `keyFile` contains private factotum key commands and must be readable only by its
 owner; leave it unset to use already provisioned server keys. Keep secrets out of
 Nix expressions and the store.
@@ -180,10 +178,10 @@ See [validation](validation.md) for lifecycle, access and recovery coverage.
 
 ## Store maintenance
 
-The machine store is `/usr/local/nix/store`. Roots are files containing store paths,
-rather than symlinks. `nix-build` defaults to `result` below `nix-store --roots-dir`;
-`--no-out-link` creates no permanent root.
-Running programs outside a Nix build need an explicit root.
+The machine store is `/usr/local/nix/store`. After a default `nix-build`, read
+the output path with ``result=`{cat $roots/result}``.
+The `--no-out-link` flag skips the permanent root. Keep an explicit root for
+programs you run outside a Nix build.
 
 | Task | Command |
 | --- | --- |

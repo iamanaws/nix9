@@ -1,12 +1,7 @@
 # Run the VM
 
-The flake pins a 9front image from
-[9front-in-a-box](https://github.com/majiru/9front-in-a-box).
-The launcher uses two CPUs, 2 GiB RAM and a serial console.
-Use `nix run .#run-vm -- --graphics` for a graphical display too; see
-[graphical sessions](workstation.md) for guest setup.
-
-Follow the [README quick start](../README.md#quick-start) to install native Nix.
+The [quick start](quickstart.md#try-the-vm) boots a temporary VM with Nix
+installed. The VM uses two CPUs, 2 GiB RAM and a serial console.
 
 ## Native development
 
@@ -27,57 +22,58 @@ It prints `hello from nix9`. Continue with [native Nix](native.md) or
 
 ## Persistent disks
 
-Setup creates `9front.hjfs.amd64.qcow2` and refuses to replace an existing file.
-Keep `result-vm` so Nix GC retains the backing image. Both launchers accept
-another disk filename:
+Build the stock image and create a writable disk beside it. Keep the
+`result-vm` link so garbage collection retains the backing image. Setup
+refuses to replace an existing disk:
 
 ```sh
-nix run .#setup-vm -- experiment.qcow2
-nix run .#run-vm -- experiment.qcow2
+nix build .#vm-image -o result-vm
+nix run .#setup-vm
+nix run .#run-vm
 ```
 
-For 4 GiB RAM, launch QEMU directly instead of `run-vm`:
+`setup-vm` and `run-vm` accept a disk filename. The default is
+`9front.hjfs.amd64.qcow2`. [Install the bootstrap](#package-archives) once.
+On later boots, run `nix run .#run-vm` and source
+`/usr/local/pkg/nix9/activate` in the guest. For a display, use
+`nix run .#run-vm -- --graphics` and follow [graphical sessions](workstation.md).
+
+For other VM settings, run QEMU directly:
 
 ```sh
-nix develop -c qemu-system-x86_64 -enable-kvm -m 4G -smp 2 \
+nix develop -c qemu-system-x86_64 -enable-kvm -m 4G -smp 4 \
   -display none -monitor none -serial stdio \
   -drive file=9front.hjfs.amd64.qcow2,format=qcow2,if=virtio -nic user
 ```
 
-Run `fshalt` before stopping QEMU with Ctrl-C. The HTTP server can stop after
-installation. On later boots, run only `run-vm` and source
-`/usr/local/pkg/nix9/activate` in the guest. Tests use disposable snapshots.
+Run `fshalt` and wait for `done halting` before stopping QEMU with Ctrl-C.
 
 ## Package archives
 
-To install cross-built tools without native Nix, build and serve an archive:
+To install Nix on the stock VM, build and serve the bootstrap archive in
+another host terminal:
 
 ```sh
-nix build .#guest-environment -o result-package
-nix develop -c python -m http.server 8000 --bind 127.0.0.1
+mkdir -p vm-share
+nix build .#native-bootstrap -o vm-share/package.tar
+nix develop -c python -m http.server 8000 --bind 127.0.0.1 --directory vm-share
 ```
 
-Configure guest networking if needed, then extract and activate:
+On the guest, configure networking and extract the archive:
 
 ```sh
 ip/ipconfig ether /net/ether0
-cd / && hget http://10.0.2.2:8000/result-package | tar x
-. /usr/local/env/default/activate
-lua -e 'print(_VERSION)'
+cd / && hget http://10.0.2.2:8000/package.tar | tar x
+. /usr/local/pkg/nix9/activate
 ```
 
-This environment bundles Lua and the checksum tool. Activation sets rc and APE
-command paths for the session. Individual package archives also have an
-`activate` file.
+Stop the HTTP server after the transfer. For individual toolsets, use the same
+build and transfer commands with the corresponding target and activation script:
 
-For native C tools, substitute `guest-development` on the host, then run:
+| Target | Contents | Activation |
+| --- | --- | --- |
+| `guest-environment` | Lua and the checksum tool. | `. /usr/local/env/default/activate` |
+| `guest-development` | Native Plan 9 C and APE tools, headers and runtimes. | `. /usr/local/env/development/activate` |
 
-```sh
-. /usr/local/env/development/activate
-6c -o main.6 main.c
-6l -o main main.6
-./main
-```
-
-Use `pcc -o program source.c` for APE POSIX C. These wrappers use rebuilt tools,
-headers and runtimes; `pcc` supplies APE's standard paths in a private namespace.
+Use `6c -o main.6 main.c` and `6l -o main main.6` for Plan 9 C, or
+`pcc -o main main.c` for APE POSIX C.

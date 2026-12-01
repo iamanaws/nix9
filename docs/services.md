@@ -1,13 +1,9 @@
 # System services
 
-See [service discovery](discovery.md) for generated NDB records and packaged cs/DNS.
-See [DHCP](dhcp.md) for serving addresses and network defaults from NDB.
-See [PXE](netboot.md) for native TFTP serving and CPU boot files.
-See [shared stores](native.md#shared-store) for `nix.daemon` and user builds.
-
-These options belong inside [mkSystem](configuration.md) and are disabled by
-default. See its [activation table](configuration.md#generations) for when
-selection changes take effect.
+Configure services in a [machine module](configuration.md). The options below
+are disabled by default. The [activation table](configuration.md#generations)
+shows which changes need a session refresh or reboot. For the shared Nix store,
+see [`nix.daemon`](native.md#shared-store).
 
 ## Ethernet networking
 
@@ -62,8 +58,9 @@ A preexisting `cs` or `dns` causes an error. Boot reports networking failures
 on the console and continues. Disabling management restores native startup
 on the next boot, which may still configure a network.
 
-See the [network-server example](network-server.md) for using a second interface
-through an authenticated 9P export.
+To serve other machines, configure [NDB and DNS](discovery.md),
+[DHCP](dhcp.md) or [PXE boot](netboot.md). The [network server](network-server.md)
+example exports a second interface over authenticated 9P.
 
 ## Clock synchronization
 
@@ -173,27 +170,18 @@ namespaces keep running.
 
 ## CPU access and authentication
 
-`services.cpu` configures authenticated remote CPU login and allowed users.
-`services.auth` configures the native ticket service and delegation policy.
-See [CPU access and authentication](access.md) for configuration and runtime keys.
+Configure remote logins with `services.cpu` and ticket service and delegation
+with `services.auth`. See [CPU access and runtime keys](access.md).
 
 ## Shared files
 
-`services.exports` serves existing directories over authenticated TLS and 9P.
-`namespace.mounts` places shares in user sessions. See [shared files](sharing.md)
-for configuration, access policy and failure behavior.
-
-`services.cwfs` manages a separate, provisioned CWFS64x data filesystem and its
-daily dump policy. See [storage and recovery](storage.md) for the service and
-an installation with two CPU servers sharing one workspace.
-
-`services.backups` archives completed CWFS snapshots onto separate storage.
-See [backups](backups.md) for scheduling and recovery onto a replacement server.
+- [Exports and session mounts](sharing.md) connect `services.exports` on the provider to `namespace.mounts` on the client.
+- [CWFS storage](storage.md) serves a dedicated filesystem and its dump history through `services.cwfs`.
+- [Backups](backups.md) use `services.backups` to archive completed snapshots on separate storage.
 
 ## Scheduled jobs
 
-`services.cron` schedules local commands and authenticated remote CPU jobs.
-See [scheduled jobs](jobs.md) for schedules, installation targets and results.
+Use `services.cron` to [schedule a command](jobs.md) locally or on a remote CPU.
 
 ## CPU TCP services
 

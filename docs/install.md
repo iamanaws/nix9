@@ -18,7 +18,7 @@ for all four machines. Adjust inventory IPs, matching interface addresses,
 gateway and devices for your site.
 
 `auth` and `files` need independently bootable 9front installations and the same
-[Nix bootstrap](../README.md#quick-start). Set their native boot to `service=cpu`
+[Nix bootstrap](quickstart.md#install-nix-on-9front). Set their native boot to `service=cpu`
 and `init=/amd64/init -c`. The other CPUs need an amd64 kernel, boot medium and
 NVRAM; their OS files will come from CWFS. [PXE](netboot.md) can replace their
 local kernel media.
@@ -46,7 +46,7 @@ Use `glenda` as the host owner for this example. Provision NVRAM with
 `auth/wrkey`, using domain `nix9.netroot`. Both network-root CPUs boot using
 Glenda's authentication key; their CPU service keys are separate. The auth
 server's NVRAM key must decrypt its `/adm/keys` database. See the native
-[authentication manual](https://github.com/9front/9front/blob/602faae9a52f342a40b086d10b23c71c82dd52d7/sys/man/8/auth).
+[authentication manual](https://man.9front.org/8/auth).
 
 On `auth`, mount the key database at `/mnt/keys` with
 `auth/keyfs -m /mnt/keys /adm/keys`. For a new database, do this after provisioning

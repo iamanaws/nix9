@@ -30,7 +30,7 @@ The inventory generates NDB `ether`, `bootf` and `tftp` entries for the CPU.
 DHCP must advertise the boot file and TFTP server from those records.
 Its static kernel network settings still match the inventory IP.
 
-`boot.pxe.kernel` defaults to the pinned 9front 11952 amd64 kernel. Set it to
+`boot.pxe.kernel` defaults to the pinned 9front amd64 kernel. Set it to
 another compatible kernel file when needed. `settings` adds public `plan9.ini`
 hardware parameters; generated identity, root, network and kernel settings are
 reserved. The generated loader is `9bootpxe`, for BIOS/PXE firmware.

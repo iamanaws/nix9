@@ -10,7 +10,7 @@ so fresh namespaces can authenticate before a system generation is selected.
 ## Build and publish
 
 The default `roots.NAME.base` is `pkgs.netrootBase`: a normalized CPU userland
-seed extracted from the pinned 9front 11952 VM. It includes native binaries,
+seed extracted from the pinned 9front VM. It includes native binaries,
 startup scripts and namespace mount points. Building the seed on Linux requires
 KVM; the native bootstrap includes it for later builds inside 9front.
 
